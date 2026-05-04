@@ -1,0 +1,97 @@
+# zug
+
+small SQLite migration runner for Zig 0.16.
+
+`zug` is deliberately narrow: it applies ordered migrations, records what
+happened in the database, and stops when the database is in an unsafe state. it
+does not try to be an ORM, schema planner, query builder, or database client.
+
+```zig
+const zug = @import("zug");
+
+try zug.sqlite.run(allocator, &conn, &migrations, .{
+    .classes = zug.Classes.startup_only,
+});
+```
+
+## goals
+
+- SQLite-first migrations for Zig 0.16
+- embedded SQL via `@embedFile`
+- checksum validation for already-applied migrations
+- dirty-state tracking so failed migrations block later ones
+- optional Zig callback migrations for cases SQL cannot express cleanly
+- a small SQLite-shaped connection boundary so applications keep ownership of
+  connections
+- optional migration class filtering for applications that need separate
+  migration phases
+
+## non-goals
+
+- ORM/query builder
+- schema diffing
+- automatic down migrations
+- database driver ownership
+- remote database operational policy
+- deploy orchestration
+
+## status
+
+alpha. `zug` proper is SQLite-first.
+
+## migration records
+
+`zug` creates a migration table named `zug_migrations` by default:
+
+```sql
+CREATE TABLE IF NOT EXISTS zug_migrations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  checksum TEXT NOT NULL,
+  class TEXT NOT NULL,
+  dirty INTEGER NOT NULL DEFAULT 0,
+  applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+An applied migration is treated as immutable. If its checksum changes, `zug`
+returns `ChecksumMismatch`. If a migration fails after it is marked dirty,
+future runs return `DirtyMigration` until the application repairs or resets the
+state explicitly.
+
+## migration classes
+
+Migrations default to `.startup`. Applications may mark some migrations as
+`.maintenance` and choose which classes to run:
+
+```zig
+try zug.sqlite.run(allocator, &conn, &migrations, .{
+    .classes = zug.Classes.startup_only,
+});
+```
+
+This is only a filter. `zug` does not assign operational meaning to a class.
+
+## tests
+
+```sh
+zig build test
+zig build smoke
+zig build sqlite-integration
+```
+
+the smoke test uses an in-memory SQLite-shaped connection, so it does not need
+sqlite or network access. the SQLite integration test uses `zqlite` as a lazy
+development dependency.
+
+## prior art
+
+`zug` borrows conservative migration-runner behavior from established tools:
+
+- `golang-migrate`: strict dirty-state handling and small database drivers
+- `sqlx migrate`: applied migration checksums and embedded migrations
+- `refinery`: embedded SQL/code migrations
+- `goose`: SQL migrations plus host-language migration functions
+- `zmig`: Zig 0.16 SQLite migration runner with embedded migrations
+
+see [docs/prior-art.md](docs/prior-art.md).
