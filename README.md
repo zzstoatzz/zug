@@ -39,6 +39,13 @@ try zug.sqlite.run(allocator, &conn, &migrations, .{
 
 alpha. `zug` proper is SQLite-first.
 
+`zug` is used in production by
+[`pub-search`](https://tangled.org/zzstoatzz.io/leaflet-search), a Zig backend
+that runs migrations against Turso through an application-owned adapter.
+Its first deploy with `zug` bootstrapped 10 historical migrations as already
+applied, avoided re-running expensive full-table backfills, and reduced schema
+initialization from roughly 5 minutes to under 1 second.
+
 ## migration records
 
 `zug` creates a migration table named `zug_migrations` by default:
