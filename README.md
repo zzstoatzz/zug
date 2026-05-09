@@ -165,3 +165,7 @@ development dependency.
 - `zmig`: Zig 0.16 SQLite migration runner with embedded migrations
 
 see [docs/prior-art.md](docs/prior-art.md).
+
+## license
+
+MIT. see [LICENSE](LICENSE).
