@@ -69,6 +69,12 @@ pub const Options = struct {
     diagnostics: ?*Diagnostics = null,
 };
 
+pub const BaselineOptions = struct {
+    table_name: []const u8 = "zug_migrations",
+    check_checksum: bool = true,
+    diagnostics: ?*Diagnostics = null,
+};
+
 pub const Diagnostics = struct {
     migration_id: []const u8 = "",
     statement_index: usize = 0,
@@ -87,6 +93,7 @@ pub const Applied = struct {
 };
 
 pub const Error = error{
+    BaselineIncomplete,
     ChecksumMismatch,
     DirtyMigration,
     DuplicateMigrationId,

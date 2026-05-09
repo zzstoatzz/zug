@@ -66,6 +66,33 @@ returns `ChecksumMismatch`. If a migration fails after it is marked dirty,
 future runs return `DirtyMigration` until the application repairs or resets the
 state explicitly.
 
+## baselines
+
+When adopting `zug` on an existing database, the database may already represent
+some historical migrations. Use `zug.sqlite.baseline` to mark an explicit slice
+of migrations as already applied without running their SQL:
+
+```zig
+const baseline_count = 10; // frozen at the adoption point
+
+if (try existingAppSchema(&conn)) {
+    try zug.sqlite.baseline(allocator, &conn, migrations[0..baseline_count], .{});
+}
+
+try zug.sqlite.run(allocator, &conn, &migrations, .{});
+```
+
+`baseline` creates the migration table if needed, inserts missing baseline rows
+with `INSERT OR IGNORE`, then verifies every baseline row is present, clean, and
+checksum-matching before returning. This makes the operation resumable after a
+partial failure while still refusing corrupted or dirty history. If a row still
+cannot be verified after seeding, `baseline` returns `BaselineIncomplete`.
+
+The caller chooses when to baseline. `zug` does not inspect application tables
+or decide whether a database is "fresh" or "existing"; that predicate belongs
+to the application. Keep the baseline slice fixed after adoption so later
+migrations still run normally on old restored databases.
+
 ## connection contract
 
 Applications keep ownership of their database client. `zug.sqlite.run` accepts

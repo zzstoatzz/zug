@@ -49,6 +49,59 @@ pub fn run(
     }
 }
 
+/// Mark a fixed baseline of migrations as already applied.
+///
+/// Use this when adopting `zug` on an existing database whose schema already
+/// represents the provided migration slice. `baseline` is resumable: it inserts
+/// missing baseline rows with `INSERT OR IGNORE`, then verifies every baseline
+/// row is present, clean, and checksum-matching before returning.
+///
+/// The caller chooses the baseline slice explicitly. Do not pass migrations
+/// appended after adoption unless they have also already been applied by other
+/// means.
+pub fn baseline(
+    allocator: std.mem.Allocator,
+    conn: anytype,
+    migrations: []const zug.Migration,
+    options: zug.BaselineOptions,
+) !void {
+    comptime validateConn(@TypeOf(conn));
+
+    if (options.diagnostics) |d| d.clear();
+
+    try zug.validateIdentifier(options.table_name);
+    try ensureMigrationsTable(allocator, conn, options.table_name);
+    try zug.validateUnique(migrations);
+
+    for (migrations) |migration| {
+        var checksum_buf: [16]u8 = undefined;
+        const checksum = migration.checksumHex(&checksum_buf);
+        try insertMigrationIgnore(allocator, conn, options.table_name, migration, checksum, false);
+    }
+
+    const applied_rows = try applied(allocator, conn, options.table_name);
+    defer zug.freeAppliedRows(allocator, applied_rows);
+
+    for (migrations) |migration| {
+        const row = zug.findApplied(applied_rows, migration.id) orelse {
+            setBaselineDiag(options, migration.id, "baseline migration was not recorded");
+            return zug.Error.BaselineIncomplete;
+        };
+        if (row.dirty) {
+            setBaselineDiag(options, migration.id, "baseline migration is dirty");
+            return zug.Error.DirtyMigration;
+        }
+        if (options.check_checksum) {
+            var checksum_buf: [16]u8 = undefined;
+            const expected = migration.checksumHex(&checksum_buf);
+            if (!std.mem.eql(u8, row.checksum, expected)) {
+                setBaselineDiag(options, migration.id, "baseline migration checksum changed");
+                return zug.Error.ChecksumMismatch;
+            }
+        }
+    }
+}
+
 fn applyOne(
     allocator: std.mem.Allocator,
     conn: anytype,
@@ -137,10 +190,42 @@ fn insertMigration(
     checksum: []const u8,
     dirty: bool,
 ) !void {
+    try insertMigrationWithMode(allocator, conn, table_name, migration, checksum, dirty, .fail_on_conflict);
+}
+
+fn insertMigrationIgnore(
+    allocator: std.mem.Allocator,
+    conn: anytype,
+    table_name: []const u8,
+    migration: zug.Migration,
+    checksum: []const u8,
+    dirty: bool,
+) !void {
+    try insertMigrationWithMode(allocator, conn, table_name, migration, checksum, dirty, .ignore_conflict);
+}
+
+const InsertMode = enum {
+    fail_on_conflict,
+    ignore_conflict,
+};
+
+fn insertMigrationWithMode(
+    allocator: std.mem.Allocator,
+    conn: anytype,
+    table_name: []const u8,
+    migration: zug.Migration,
+    checksum: []const u8,
+    dirty: bool,
+    mode: InsertMode,
+) !void {
+    const verb = switch (mode) {
+        .fail_on_conflict => "INSERT",
+        .ignore_conflict => "INSERT OR IGNORE",
+    };
     const sql = try std.fmt.allocPrint(
         allocator,
-        "INSERT INTO {s} (id, name, checksum, class, dirty) VALUES (?, ?, ?, ?, ?)",
-        .{table_name},
+        "{s} INTO {s} (id, name, checksum, class, dirty) VALUES (?, ?, ?, ?, ?)",
+        .{ verb, table_name },
     );
     defer allocator.free(sql);
 
@@ -163,6 +248,15 @@ fn markDirty(
     const sql = try std.fmt.allocPrint(allocator, "UPDATE {s} SET dirty = ? WHERE id = ?", .{table_name});
     defer allocator.free(sql);
     try conn.exec(sql, .{ @as(i64, if (dirty) 1 else 0), id });
+}
+
+fn setBaselineDiag(options: zug.BaselineOptions, migration_id: []const u8, message: []const u8) void {
+    if (options.diagnostics) |d| {
+        d.* = .{
+            .migration_id = migration_id,
+            .message = message,
+        };
+    }
 }
 
 fn context(allocator: std.mem.Allocator, conn: anytype, migration: zug.Migration) zug.Context {
