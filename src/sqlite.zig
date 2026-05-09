@@ -91,13 +91,11 @@ pub fn baseline(
             setBaselineDiag(options, migration.id, "baseline migration is dirty");
             return zug.Error.DirtyMigration;
         }
-        if (options.check_checksum) {
-            var checksum_buf: [16]u8 = undefined;
-            const expected = migration.checksumHex(&checksum_buf);
-            if (!std.mem.eql(u8, row.checksum, expected)) {
-                setBaselineDiag(options, migration.id, "baseline migration checksum changed");
-                return zug.Error.ChecksumMismatch;
-            }
+        var checksum_buf: [16]u8 = undefined;
+        const expected = migration.checksumHex(&checksum_buf);
+        if (!std.mem.eql(u8, row.checksum, expected)) {
+            setBaselineDiag(options, migration.id, "baseline migration checksum changed");
+            return zug.Error.ChecksumMismatch;
         }
     }
 }

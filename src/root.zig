@@ -71,7 +71,6 @@ pub const Options = struct {
 
 pub const BaselineOptions = struct {
     table_name: []const u8 = "zug_migrations",
-    check_checksum: bool = true,
     diagnostics: ?*Diagnostics = null,
 };
 
