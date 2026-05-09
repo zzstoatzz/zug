@@ -93,6 +93,15 @@ or decide whether a database is "fresh" or "existing"; that predicate belongs
 to the application. Keep the baseline slice fixed after adoption so later
 migrations still run normally on old restored databases.
 
+On every call, `baseline` attempts `INSERT OR IGNORE` for each baseline
+migration before verification. That keeps the operation simple and resumable:
+a partially completed baseline can be retried without first inspecting which
+rows landed. The steady-state cost is one table create-if-needed, one
+insert-or-ignore attempt per baseline migration, and one read of the migration
+table for verification. `run` then performs its normal read of the migration
+table. This is intentional; the APIs stay independent and ownership of cached
+row state does not leak across calls.
+
 ## connection contract
 
 Applications keep ownership of their database client. `zug.sqlite.run` accepts
