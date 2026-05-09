@@ -66,6 +66,42 @@ returns `ChecksumMismatch`. If a migration fails after it is marked dirty,
 future runs return `DirtyMigration` until the application repairs or resets the
 state explicitly.
 
+## connection contract
+
+Applications keep ownership of their database client. `zug.sqlite.run` accepts
+any pointer whose child type provides:
+
+```zig
+pub fn exec(self: *Conn, sql: []const u8, args: anytype) !void;
+pub fn rows(self: *Conn, sql: []const u8, args: anytype) !Rows;
+```
+
+`Rows` must provide `next() ?Row` and `deinit()`, and each row must provide
+`text(index) []const u8` and `int(index) i64`.
+
+Adapters should be prepared for the argument shapes `zug` binds today:
+
+- u8 string slices and string-like values for ids, names, checksums, and class
+  tags
+- `i64` for the `dirty` flag
+
+In Zig 0.16, string literals and `@tagName(enum_value)` are not always exact
+`[]const u8` values; they may be pointer-to-array string types such as
+`*const [N:0]u8`. Adapter tests should include those shapes rather than only
+pre-coerced slices.
+
+## transactions
+
+Migrations are non-transactional by default. If a migration sets
+`.transactional = true`, `zug` wraps it with `BEGIN`, `ROLLBACK`, and `COMMIT`
+through the same `exec` method used for normal migration statements.
+
+That requires the underlying connection to preserve transaction state across
+separate `exec` calls. Plain SQLite connections usually do. HTTP or pipeline
+database clients may not if each `exec` uses a separate remote connection. For
+those clients, leave migrations non-transactional and rely on `zug`'s dirty
+state to stop after a partial failure.
+
 ## migration classes
 
 Migrations default to `.startup`. Applications may mark some migrations as
