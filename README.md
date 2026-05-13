@@ -39,12 +39,16 @@ try zug.sqlite.run(allocator, &conn, &migrations, .{
 
 alpha. `zug` proper is SQLite-first.
 
-`zug` is used in production by
-[`pub-search`](https://tangled.org/zzstoatzz.io/leaflet-search), a Zig backend
-that runs migrations against Turso through an application-owned adapter.
-Its first deploy with `zug` bootstrapped 10 historical migrations as already
-applied, avoided re-running expensive full-table backfills, and reduced schema
-initialization from roughly 5 minutes to under 1 second.
+`zug` is used in production by Zig services that run migrations against Turso
+through application-owned adapters:
+
+- [`pub-search`](https://tangled.org/zzstoatzz.io/leaflet-search) adopted `zug`
+  with 10 historical baseline migrations, avoided re-running expensive
+  full-table backfills, and reduced schema initialization from roughly 5
+  minutes to under 1 second.
+- `typeahead` adopted `zug` for an ingester schema with FTS5 trigger
+  maintenance, using explicit migration statements for trigger bodies with
+  internal semicolons.
 
 ## migration records
 
