@@ -50,6 +50,32 @@ test "checksum drift fails after migration is applied" {
     );
 }
 
+test "adding empty statements field preserves existing checksums" {
+    const migration = zug.Migration{
+        .id = "001_initial",
+        .name = "create users",
+        .sql = "CREATE TABLE users (id INTEGER PRIMARY KEY);",
+    };
+
+    try std.testing.expectEqual(oldChecksum(migration), migration.checksum());
+}
+
+test "explicit statements affect checksum" {
+    const without_statements = zug.Migration{
+        .id = "001_initial",
+        .name = "create users",
+        .sql = "CREATE TABLE users (id INTEGER PRIMARY KEY);",
+    };
+    const with_statements = zug.Migration{
+        .id = "001_initial",
+        .name = "create users",
+        .sql = "CREATE TABLE users (id INTEGER PRIMARY KEY);",
+        .statements = &.{"CREATE INDEX idx_users_id ON users(id)"},
+    };
+
+    try std.testing.expect(without_statements.checksum() != with_statements.checksum());
+}
+
 test "dirty migration blocks future runs" {
     var conn = try zqlite.open(":memory:", zqlite.OpenFlags.Create | zqlite.OpenFlags.ReadWrite);
     defer conn.close();
@@ -93,6 +119,45 @@ test "invalid migration table identifier fails before applying" {
     try std.testing.expectError(
         zug.Error.InvalidIdentifier,
         zug.sqlite.run(std.testing.allocator, &conn, &migrations, .{ .table_name = "bad-name" }),
+    );
+}
+
+test "explicit statements apply triggers with internal semicolons" {
+    var conn = try zqlite.open(":memory:", zqlite.OpenFlags.Create | zqlite.OpenFlags.ReadWrite);
+    defer conn.close();
+
+    const trigger_migrations = [_]zug.Migration{.{
+        .id = "001_trigger",
+        .name = "create trigger",
+        .statements = &.{
+            "CREATE TABLE actors (id INTEGER PRIMARY KEY, handle TEXT NOT NULL)",
+            "CREATE TABLE actor_events (handle TEXT NOT NULL)",
+            \\CREATE TRIGGER actors_ai AFTER INSERT ON actors BEGIN
+            \\  INSERT INTO actor_events(handle) VALUES (new.handle);
+            \\END;
+        },
+    }};
+
+    try zug.sqlite.run(std.testing.allocator, &conn, &trigger_migrations, .{});
+    try conn.exec("INSERT INTO actors (handle) VALUES ('alice')", .{});
+    try expectCount(conn, "SELECT COUNT(*) FROM actor_events WHERE handle = 'alice'", 1);
+}
+
+test "sql convenience splitter does not parse trigger bodies" {
+    var conn = try zqlite.open(":memory:", zqlite.OpenFlags.Create | zqlite.OpenFlags.ReadWrite);
+    defer conn.close();
+
+    const trigger_migrations = [_]zug.Migration{.{ .id = "001_trigger", .name = "create trigger", .sql =
+        \\CREATE TABLE actors (id INTEGER PRIMARY KEY, handle TEXT NOT NULL);
+        \\CREATE TABLE actor_events (handle TEXT NOT NULL);
+        \\CREATE TRIGGER actors_ai AFTER INSERT ON actors BEGIN
+        \\  INSERT INTO actor_events(handle) VALUES (new.handle);
+        \\END;
+    }};
+
+    try std.testing.expectError(
+        error.Error,
+        zug.sqlite.run(std.testing.allocator, &conn, &trigger_migrations, .{}),
     );
 }
 
@@ -218,6 +283,20 @@ fn insertApplied(conn: zqlite.Conn, migration: zug.Migration, dirty: bool) !void
         "INSERT INTO zug_migrations (id, name, checksum, class, dirty) VALUES (?, ?, ?, ?, ?)",
         .{ migration.id, migration.name, checksum, @tagName(migration.class), @as(i64, if (dirty) 1 else 0) },
     );
+}
+
+fn oldChecksum(migration: zug.Migration) u64 {
+    var wy = std.hash.Wyhash.init(0);
+    wy.update(migration.id);
+    wy.update(&.{0});
+    wy.update(migration.name);
+    wy.update(&.{0});
+    wy.update(@tagName(migration.class));
+    wy.update(&.{0});
+    if (migration.sql) |s| wy.update(s);
+    wy.update(&.{0});
+    if (migration.up != null) wy.update("zig");
+    return wy.final();
 }
 
 fn expectCounts(conn: zqlite.Conn, expected_migrations: i64, expected_users: i64) !void {

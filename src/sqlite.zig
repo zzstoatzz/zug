@@ -115,17 +115,36 @@ fn applyOne(
     if (migration.transactional) try conn.exec("BEGIN", .{});
     errdefer if (migration.transactional) conn.exec("ROLLBACK", .{}) catch {};
 
+    var executed_body = false;
+
+    var statement_index: usize = 0;
+
     if (migration.sql) |sql| {
         var iter = StatementIterator.init(sql);
-        var index: usize = 0;
         while (iter.next()) |stmt| {
             conn.exec(stmt, .{}) catch |err| {
-                zug.setDiag(options, migration.id, index, zug.preview(stmt), "statement failed");
+                zug.setDiag(options, migration.id, statement_index, zug.preview(stmt), "statement failed");
                 return err;
             };
-            index += 1;
+            statement_index += 1;
         }
-    } else if (migration.up == null) {
+        executed_body = statement_index > 0;
+    }
+
+    if (migration.statements.len > 0) {
+        for (migration.statements) |stmt| {
+            const trimmed = std.mem.trim(u8, stmt, " \t\r\n");
+            if (trimmed.len == 0) continue;
+            conn.exec(trimmed, .{}) catch |err| {
+                zug.setDiag(options, migration.id, statement_index, zug.preview(trimmed), "statement failed");
+                return err;
+            };
+            statement_index += 1;
+            executed_body = true;
+        }
+    }
+
+    if (!executed_body and migration.up == null) {
         zug.setDiag(options, migration.id, 0, "", "migration has no SQL or callback");
         return zug.Error.MissingMigrationBody;
     }

@@ -66,6 +66,33 @@ returns `ChecksumMismatch`. If a migration fails after it is marked dirty,
 future runs return `DirtyMigration` until the application repairs or resets the
 state explicitly.
 
+## migration bodies
+
+For simple SQL files, set `.sql` to a semicolon-separated script:
+
+```zig
+.{ .id = "001_initial", .sql = @embedFile("001_initial.sql") }
+```
+
+`zug` splits `.sql` on semicolons while ignoring semicolons inside single-quoted
+strings and comments. This is a convenience splitter, not a full SQL parser. Do
+not use `.sql` for trigger bodies, procedural blocks, functions, or other SQL
+forms that contain semicolons inside one logical statement.
+
+For those cases, pass explicit statements:
+
+```zig
+.{ .id = "002_triggers", .statements = &.{
+    \\CREATE TRIGGER actors_ai AFTER INSERT ON actors BEGIN
+    \\  INSERT INTO actors_fts(rowid, handle)
+    \\  VALUES (new.rowid, new.handle);
+    \\END;
+} }
+```
+
+Each entry in `.statements` is executed exactly as one statement, without
+splitting.
+
 ## baselines
 
 When adopting `zug` on an existing database, the database may already represent

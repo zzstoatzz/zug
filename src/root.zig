@@ -40,6 +40,7 @@ pub const Migration = struct {
     class: Class = .startup,
     transactional: bool = false,
     sql: ?[]const u8 = null,
+    statements: []const []const u8 = &.{},
     up: ?*const fn (ctx: Context) anyerror!void = null,
 
     pub fn checksum(self: Migration) u64 {
@@ -52,6 +53,13 @@ pub const Migration = struct {
         wy.update(&.{0});
         if (self.sql) |s| wy.update(s);
         wy.update(&.{0});
+        if (self.statements.len > 0) {
+            for (self.statements) |stmt| {
+                wy.update(stmt);
+                wy.update(&.{0});
+            }
+            wy.update(&.{0});
+        }
         if (self.up != null) wy.update("zig");
         return wy.final();
     }
