@@ -42,7 +42,7 @@ alpha. `zug` proper is SQLite-first.
 `zug` is used in production by Zig services that run migrations against Turso
 through application-owned adapters:
 
-- [`pub-search`](https://tangled.org/zzstoatzz.io/leaflet-search) adopted `zug`
+- [`pub-search`](https://tangled.org/zzstoatzz.io/pub-search) adopted `zug`
   with 10 historical baseline migrations, avoided re-running expensive
   full-table backfills, and reduced schema initialization from roughly 5
   minutes to under 1 second.
