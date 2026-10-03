@@ -73,7 +73,7 @@ const MemoryConn = struct {
         try self.statements.append(self.allocator, try self.allocator.dupe(u8, sql));
 
         const Args = @TypeOf(args);
-        const arg_len = @typeInfo(Args).@"struct".fields.len;
+        const arg_len = @typeInfo(Args).@"struct".field_names.len;
 
         if (comptime arg_len == 5) {
             if (std.mem.startsWith(u8, sql, "INSERT INTO zug_migrations")) {
