@@ -4,7 +4,10 @@
     .fingerprint = 0x27b94ddc6dd78b87,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
-        .zqlite = .{ .path = "../zqlite.zig" },
+        .zqlite = .{
+            .url = "https://tangled.org/zzstoatzz.io/zqlite.zig/archive/f095cf2589640e9722ca8aee0daead2928a7dcac.tar.gz",
+            .hash = "zqlite-0.0.1-RWLaY-k8nADr-cpp3VIySOX2zAUPxlU3qF1kQ2T3zG23",
+        },
     },
     .paths = .{
         "build.zig",
